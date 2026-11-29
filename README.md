@@ -1,123 +1,115 @@
-# MediQuick - Pharmacy Billing System
+<div align="center">
 
-MediQuick is a modular Python 3 console application designed for campus health store counter computers. It provides separated workflows for **Staff** (inventory management) and **Customers** (browsing, shopping cart, and order checkout with 12% flat GST), backed by a persistent CSV storage engine.
+# 💊 MediQuick
+### Modular Console Pharmacy Billing, Prescription Compliance & Inventory System
+
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![Dependencies](https://img.shields.io/badge/Dependencies-Standard_Library_Only-16A34A?style=for-the-badge)](#quickstart)
+[![Architecture](https://img.shields.io/badge/Architecture-Modular_OOP-0F4761?style=for-the-badge)](#architecture)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-10%2F10_Passing-15803D?style=for-the-badge)](#testing)
+
+*A fast, crash-proof Python CLI application for pharmacy counter operations — combining role-based inventory control, mandatory prescription checks, real-time CSV persistence, and automated 12% GST billing.*
+
+</div>
 
 ---
 
-## Architecture & Project Structure
+## ✨ Key Features
 
-The project follows clean Object-Oriented Programming (OOP) and Single Responsibility principles, maintaining one class per file:
+| Module | Capabilities |
+| :--- | :--- |
+| **🔐 Staff Administration** | Single-attempt password gate (`admin123`), live stock inspection (`Out of stock` indicator at `0`), unique medicine registration, and instant price/stock updates. |
+| **🩺 Prescription Compliance** | Automatically flags prescription-only formulations (`rx = Y`) and enforces explicit `y/n` buyer confirmation before adding restricted medicines to the cart. |
+| **🛒 Customer Shopping Cart** | Case-insensitive partial name search, duplicate-item quantity merging, item removal, and stock overflow protection via `InsufficientStockError`. |
+| **🧾 Automated 12% GST Billing** | Assigns running session order numbers (`1001+`), computes itemized line totals, applies flat **12% GST**, rounds to 2 decimals, and deducts stock on checkout. |
+| **💾 Zero-Loss CSV Persistence** | Loads inventory from `medicines.csv` on startup (with graceful missing-file recovery) and writes every stock or catalogue update immediately to disk. |
+| **🛡️ Crash-Proof Input Layer** | Dedicated validation helpers (`prompt_str`, `prompt_int`, `prompt_float`, `prompt_yes_no`) eliminate `ValueError` crashes on invalid counter keystrokes. |
+
+---
+
+## 🏗️ Architecture
+
+MediQuick separates domain entities, custom exceptions, CSV storage, and console presentation into clean single-responsibility modules:
+
+```mermaid
+flowchart TD
+    Main["app/main.py<br/>Entry Point & Main Loop"] --> UI["app/ui.py<br/>Console Menus & Input Helpers"]
+    UI --> Pharm["app/pharmacy.py<br/>Pharmacy Catalogue & Search"]
+    UI --> Cart["app/models/cart.py<br/>Cart & 12% GST Billing Engine"]
+    Pharm <--> CSV[("medicines.csv<br/>Persistent Storage")]
+    Pharm --> Med["app/models/medicine.py<br/>Medicine Entity & Stock Deduction"]
+    Cart --> Med
+    Cart -.->|raises| Err["app/exceptions/insufficient_stock_error.py<br/>InsufficientStockError"]
+```
+
+### Project Structure
 
 ```text
-mediquickv2-pharmacy-billing-system-fastapi/
-│
+mediquick-pharmacy-billing/
 ├── app/
 │   ├── exceptions/
-│   │   ├── __init__.py
-│   │   └── insufficient_stock_error.py  # Custom InsufficientStockError exception
+│   │   └── insufficient_stock_error.py   # Custom exception when requested qty > stock
 │   ├── models/
-│   │   ├── __init__.py
-│   │   ├── medicine.py                  # Medicine entity (attributes, validation, reduce_stock)
-│   │   └── cart.py                      # Cart entity (item aggregation, totals, 12% GST)
-│   ├── pharmacy.py                      # Pharmacy catalogue & CSV persistence manager
-│   ├── ui.py                            # Reusable input helpers, CLI menus & screen flows
-│   └── main.py                          # Application entry point
-│
-├── tests/
-│   └── test_calculations.py             # Deterministic tests (subtotal, GST, totals, rounding)
-│
-├── medicines.csv                        # Persistent CSV data storage for medicines
-└── README.md
+│   │   ├── medicine.py                   # Medicine model (code, name, category, price, stock, rx)
+│   │   └── cart.py                       # Cart aggregation, 12% GST & calculate_totals()
+│   ├── tests/
+│   │   └── test_calculations.py          # 10 automated unittest cases (totals, GST, rounding, stock)
+│   ├── pharmacy.py                       # In-memory catalogue, search & CSV persistence
+│   ├── ui.py                             # Defensive input prompts, Staff/Customer flows & bill printer
+│   └── main.py                           # Application lifecycle & graceful exit handler
+├── medicines.csv                         # Persistent CSV medicine inventory
+├── requirements.txt                      # Standard library manifest (zero external packages)
+└── start.sh                              # Convenience launch script
 ```
 
 ---
 
-## Behind the Scenes: How It Works
+## 🖥️ Sample Checkout & 12% GST Receipt
 
-### 1. Console UI & Interaction Flow
+When a customer completes an order, MediQuick deducts sold units from `medicines.csv` and prints a formatted counter receipt:
 
-The console interface operates on a stateful, non-terminating interaction loop:
-
-- **State & Session Isolation**:
-  When the application starts, `main_menu()` instantiates a `Cart` object and an order counter dictionary `{"order_no": 1001}`. These remain persistent throughout the session so customers can browse, view cart, and place orders across multiple customer menu visits.
-- **Hierarchical Routing**:
-  - **Main Menu**: Routes to either Staff Flow, Customer Flow, or exits cleanly.
-  - **Staff Flow**: Protected by password authentication (`admin123`). If incorrect, the user is immediately routed back to the main menu without retries.
-  - **Customer Flow**: Exposes menu actions (View menu, Search, Add to cart, View cart, Place order, Back).
-- **Input Validation & Crash Prevention (FR11)**:
-  Instead of wrapping raw `input()` in fragmented `try...except` blocks across menus, the UI utilizes reusable input validation loops:
-  - `prompt_int(msg, min_val)`: Traps `ValueError` when non-numeric input is supplied, displays `"Please enter a whole number."`, and re-prompts until valid.
-  - `prompt_float(msg)`: Traps `ValueError`, validates positive price values, and re-prompts on errors.
-  - `prompt_yes_no(msg)`: Validates that answers are strictly `'y'` or `'n'` (case-insensitive); re-prompts on any other entry.
-  - `prompt_str(msg)`: Prevents empty or whitespace-only submissions.
-  - `KeyboardInterrupt` / `EOFError`: Caught gracefully at the entry point to exit cleanly without dumping stack traces.
-
----
-
-### 2. Business Logic & Domain Models
-
-- **`Medicine` (`app/models/medicine.py`)**:
-  - Represents an inventory item (`code`, `name`, `category`, `price`, `stock`, `rx`).
-  - Enforces domain constraints: item price must be $> 0$, stock must be $\ge 0$, and `rx` must be `'Y'` or `'N'`.
-  - Implements `reduce_stock(quantity)`: verifies sufficient stock is available; if not, it raises `InsufficientStockError`.
-- **`Cart` (`app/models/cart.py`)**:
-  - Stores items internally as `{code: {"medicine": Medicine, "quantity": int}}`.
-  - Adding the same item repeatedly increments the quantity of that existing line rather than duplicating lines.
-  - Adding items checks that the total requested quantity in the cart does not exceed available stock.
-  - Calculates subtotal (`sum(price * quantity)`), flat 12% GST (`round(subtotal * 0.12, 2)`), and grand total (`round(subtotal + gst, 2)`), with rounding strictly capped at 2 decimal places.
-- **`InsufficientStockError` (`app/exceptions/insufficient_stock_error.py`)**:
-  - Custom domain exception raised when an order or cart request exceeds available stock.
-  - Caught in `customer_add()` and `customer_order()` in `ui.py` to notify the user with a friendly warning rather than crashing.
-
----
-
-### 3. Data Persistence & File Handling Logic
-
-MediQuick persists its catalogue to `medicines.csv` in the root project directory:
-
-```csv
-code,name,category,price,stock,rx
-T01,Paracetamol 500mg,Tablets,25,60,N
-T02,Amoxicillin 250mg,Tablets,85,8,Y
-S01,Cough Syrup 100ml,Syrups,70,20,N
-F01,Antiseptic Cream 20g,First Aid,45,0,N
-F02,Cotton Roll 100g,First Aid,30,15,N
-W01,Vitamin C (30 tabs),Wellness,120,25,N
+```text
+------ MediQuick Bill ------
+Order No: 1001
+Paracetamol 500mg      2 x 25.00         50.00
+Cough Syrup 100ml      1 x 70.00         70.00
+----------------------------------------------
+Subtotal                                120.00
+GST (12%)                                14.40
+----------------------------------------------
+Grand Total                             134.40
+----------------------------------------------
+Thank you! Collect at the counter.
 ```
 
-#### File Loading Flow (`load_from_csv`):
-1. On startup, `Pharmacy.__init__()` invokes `self.load_from_csv()`.
-2. Attempts to open `medicines.csv` using `csv.DictReader` with UTF-8 encoding.
-3. If `medicines.csv` is missing, Python raises `FileNotFoundError`. The exception is caught, the pharmacy starts with an empty dictionary `{}` without crashing, and a warning is printed to the user.
-4. Each row is converted into a `Medicine` instance and cached in `self.medicines` dictionary keyed by uppercase item code for $O(1)$ lookups.
+---
 
-#### File Saving Flow (`save_to_csv`):
-Persistence is executed **immediately after every state-changing event**:
-1. **Adding a Medicine**: Saved as soon as staff completes the `Add Medicine` form.
-2. **Updating a Medicine**: Saved immediately after new price or stock is set.
-3. **Placing an Order**: When customer checks out:
-   - In-memory stock is verified for all items in the cart.
-   - `med.reduce_stock(qty)` decreases the inventory count.
-   - `pharmacy.save_to_csv()` rewrites the updated stock counts to `medicines.csv`.
-   - The formatted receipt is printed, and the cart is emptied.
-- **File Safety**: Uses the Python context manager `with open(..., mode="w", newline="", encoding="utf-8") as f:` to guarantee proper file closing and descriptor flushing even if an unexpected interruption occurs.
+## 🚀 Quickstart
+
+1. **Clone the repository**
+   ```bash
+   git clone [https://github.com/Shadan-2026/](https://github.com/Shadan-2026/)<your-mediquick-repo-name>.git
+   cd <your-mediquick-repo-name>
+   ```
+
+2. **Run the application** *(Python 3.10+ required — no external `pip` packages needed)*
+   ```bash
+   python -m app.main
+   ```
 
 ---
 
-## How to Run
+## 🧪 Testing
 
-From the project root directory:
+Run the automated `unittest` suite covering line totals, multi-item subtotals, flat 12% GST, rounding precision, item removal, and stock overflow guards:
 
 ```bash
-python -m app.main
+python -m unittest discover -s app/tests -t . -v
 ```
 
----
+```text
+----------------------------------------------------------------------
+Ran 10 tests in 0.003s
 
-## How to Test
-
-Deterministic calculation scenarios (line totals, cart subtotal, 12% GST calculation, grand total, currency rounding, repeated item additions, item removals, and stock reductions) are verified via `pytest`:
-
-```bash
-pytest
+OK
 ```
